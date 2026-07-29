@@ -1,0 +1,167 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbStudio.ViewModels"
+        x:Class="DbStudio.Views.ConnectionDialog"
+        Title="连接配置"
+        Width="540" Height="620"
+        WindowStartupLocation="CenterOwner"
+        Background="#1e1e2e"
+        CanResize="False"
+        WindowDecorations="Full"
+        FontFamily="Segoe UI, Inter, system-ui">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.field-label">
+      <Setter Property="Foreground" Value="#7f849c"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="#181825"/>
+      <Setter Property="BorderBrush" Value="#313244"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+      <Setter Property="CaretBrush" Value="#3b82f6"/>
+    </Style>
+    <Style Selector="TextBox:focus">
+      <Setter Property="BorderBrush" Value="#3b82f6"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="#181825"/>
+      <Setter Property="BorderBrush" Value="#313244"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#313244"/>
+      <Setter Property="BorderBrush" Value="#45475a"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="16,8"/>
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="Button:pointerover">
+      <Setter Property="Background" Value="#45475a"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Offset="0" Color="#3b82f6"/>
+          <GradientStop Offset="1" Color="#8b5cf6"/>
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+      <Setter Property="Opacity" Value="0.9"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="*,Auto" Margin="24">
+    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16">
+        <!-- 连接名称 -->
+        <StackPanel>
+          <TextBlock Classes="field-label" Text="连接名称"/>
+          <TextBox Text="{Binding Name}" PlaceholderText="必填，如：本地MySQL"/>
+        </StackPanel>
+
+        <!-- 数据库类型 -->
+        <StackPanel>
+          <TextBlock Classes="field-label" Text="数据库类型"/>
+          <ComboBox SelectedItem="{Binding SelectedTypeOption}" ItemsSource="{Binding ServerTypeOptions}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Label}"/>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+
+        <!-- 高级模式 -->
+        <CheckBox Content="高级模式（直接使用连接字符串）" IsChecked="{Binding UseAdvanced}"/>
+
+        <!-- 基本模式 -->
+        <StackPanel IsVisible="{Binding IsBasicMode}" Spacing="16">
+          <!-- File-based DB: file path or connection string -->
+          <StackPanel IsVisible="{Binding IsFileBased}">
+            <TextBlock Classes="field-label" Text="数据库文件路径 / 连接字符串"/>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Grid.Column="0" Text="{Binding Database}" PlaceholderText="LiteDB: Filename=C:\data.db;Connection=direct;Password=1234 或 直接选文件"/>
+              <Button Grid.Column="1" Content="浏览…" Margin="6,0,0,0" Click="OnBrowseSqliteFile"/>
+            </Grid>
+          </StackPanel>
+
+          <!-- Network DBs: host + port -->
+          <Grid ColumnDefinitions="*,120" IsVisible="{Binding IsNetworkBased}">
+            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+              <TextBlock Classes="field-label" Text="主机地址"/>
+              <TextBox Text="{Binding Host}" PlaceholderText="localhost"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+              <TextBlock Classes="field-label" Text="端口"/>
+              <TextBox Text="{Binding Port}"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- Network DBs: user + password -->
+          <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsNetworkBased}">
+            <StackPanel Grid.Column="0" Margin="0,0,6,0">
+              <TextBlock Classes="field-label" Text="用户名"/>
+              <TextBox Text="{Binding UserName}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+              <TextBlock Classes="field-label" Text="密码"/>
+              <TextBox Text="{Binding Password}" PasswordChar="•"/>
+            </StackPanel>
+          </Grid>
+
+          <!-- Network DBs: default database -->
+          <StackPanel IsVisible="{Binding IsNetworkBased}">
+            <TextBlock Classes="field-label" Text="默认数据库（可选）"/>
+            <TextBox Text="{Binding Database}" PlaceholderText="留空则连接后选择"/>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- 高级模式: connection string -->
+        <StackPanel IsVisible="{Binding UseAdvanced}">
+          <TextBlock Classes="field-label" Text="完整连接字符串"/>
+          <TextBox Text="{Binding ConnectionString}"
+                   PlaceholderText="Server=...;Database=...;Uid=...;Pwd=...;"
+                   AcceptsReturn="True"
+                   Height="100"
+                   TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- 标识颜色 -->
+        <StackPanel>
+          <TextBlock Classes="field-label" Text="标识颜色 (hex)"/>
+          <TextBox Text="{Binding Color}" PlaceholderText="#3b82f6"/>
+        </StackPanel>
+
+        <!-- 测试结果 -->
+        <Border Background="#181825" CornerRadius="6" Padding="12,8" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock Text="{Binding TestResult}" FontSize="12" Foreground="#a6e3a1"/>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 底部按钮 -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,16,0,0">
+      <Button Content="测试连接" Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}"/>
+      <Button Content="取消" Command="{Binding CancelCommand}"/>
+      <Button Content="保存" Classes="primary" Command="{Binding SaveCommand}"/>
+    </StackPanel>
+  </Grid>
+</Window>

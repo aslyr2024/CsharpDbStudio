@@ -1,0 +1,242 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DbStudio.ViewModels"
+        xmlns:views="using:DbStudio.Views"
+        x:Class="DbStudio.Views.MainWindow"
+        Title="DbStudio — 数据库可视化工具"
+        Width="1280" Height="820"
+        MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="#1e1e2e"
+        FontFamily="Segoe UI, Inter, system-ui"
+        FontSize="13">
+
+  <Window.Styles>
+    <!-- TreeView -->
+    <Style Selector="TreeView">
+      <Setter Property="Background" Value="#181825"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="4"/>
+    </Style>
+    <Style Selector="TreeViewItem">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+      <Setter Property="Padding" Value="2,3"/>
+    </Style>
+    <Style Selector="TreeViewItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#262637"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="TreeViewItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#3b82f6"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="TreeViewItem TextBlock">
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+
+    <!-- Buttons -->
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Foreground" Value="#bac2de"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="Button.tool:pointerover">
+      <Setter Property="Background" Value="#313244"/>
+      <Setter Property="Foreground" Value="#fff"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Offset="0" Color="#3b82f6"/>
+          <GradientStop Offset="1" Color="#8b5cf6"/>
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="14,7"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+      <Setter Property="Opacity" Value="0.9"/>
+    </Style>
+
+    <!-- TabControl -->
+    <Style Selector="TabControl">
+      <Setter Property="Background" Value="#1e1e2e"/>
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="Foreground" Value="#7f849c"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,6"/>
+    </Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="Foreground" Value="#cdd6f4"/>
+    </Style>
+
+    <!-- GridSplitter -->
+    <Style Selector="GridSplitter">
+      <Setter Property="Background" Value="#313244"/>
+      <Setter Property="Width" Value="4"/>
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <!-- ═══ 顶部栏 ═══ -->
+    <Border DockPanel.Dock="Top" Padding="16,10" BoxShadow="0 1 4 #00000044">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Offset="0" Color="#181825"/>
+          <GradientStop Offset="1" Color="#11111b"/>
+        </LinearGradientBrush>
+      </Border.Background>
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <!-- Logo -->
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Border Width="28" Height="28" CornerRadius="7" BoxShadow="0 0 8 #3b82f666">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#3b82f6"/>
+                <GradientStop Offset="1" Color="#8b5cf6"/>
+              </LinearGradientBrush>
+            </Border.Background>
+            <TextBlock Text="D" FontSize="16" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <TextBlock Text="DbStudio" FontSize="17" FontWeight="Bold" Foreground="#cdd6f4"
+                     VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- 工具栏 -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="primary" Command="{Binding AddConnectionCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="＋"/>
+              <TextBlock Text="新建连接"/>
+            </StackPanel>
+          </Button>
+          <Button Classes="tool" Command="{Binding RefreshTreeCommand}" ToolTip.Tip="刷新">
+            <TextBlock Text="🔄"/>
+          </Button>
+          <Button Classes="tool" Command="{Binding OpenQueryCommand}" ToolTip.Tip="新建查询">
+            <TextBlock Text="▶ SQL查询"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ═══ 状态栏 ═══ -->
+    <Border DockPanel.Dock="Bottom" Padding="16,6" Background="#11111b" BorderBrush="#313244" BorderThickness="0,1,0,0">
+      <TextBlock Text="{Binding StatusText}" Foreground="#7f849c" FontSize="11"/>
+    </Border>
+
+    <!-- ═══ 主内容区 ═══ -->
+    <Grid ColumnDefinitions="300,4,*">
+      <!-- ─── 侧边栏 ─── -->
+      <Border Grid.Column="0" Background="#181825">
+        <Grid RowDefinitions="Auto,*">
+          <!-- 侧边栏头部 -->
+          <Border Grid.Row="0" Padding="12,8" Background="#11111b" BorderBrush="#313244" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+              <TextBlock Grid.Column="0" Text="连接" Foreground="#7f849c" FontSize="12"
+                         FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="tool" Command="{Binding EditConnectionCommand}"
+                      ToolTip.Tip="编辑连接" Padding="5,3">
+                <TextBlock Text="✎" FontSize="14"/>
+              </Button>
+              <Button Grid.Column="2" Classes="tool" Command="{Binding DeleteConnectionCommand}"
+                      ToolTip.Tip="删除连接" Padding="5,3">
+                <TextBlock Text="🗑" FontSize="14"/>
+              </Button>
+              <Button Grid.Column="3" Classes="tool" Command="{Binding AddConnectionCommand}"
+                      ToolTip.Tip="新建连接" Padding="5,3">
+                <TextBlock Text="＋" FontSize="14"/>
+              </Button>
+            </Grid>
+          </Border>
+
+          <!-- 连接树 -->
+          <TreeView x:Name="ConnectionTree" Grid.Row="1"
+                    ItemsSource="{Binding Nodes}"
+                    SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                    DoubleTapped="OnTreeDoubleTapped">
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate ItemsSource="{Binding Children}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Icon}" FontSize="14"/>
+                  <TextBlock Text="{Binding Title}"/>
+                </StackPanel>
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+            <TreeView.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="新建查询" Click="OnMenuNewQuery"/>
+                <MenuItem Header="新建表" Click="OnMenuNewTable"/>
+                <MenuItem Header="删除表" Click="OnMenuDeleteTable"/>
+                <MenuItem Header="刷新" Click="OnMenuRefresh"/>
+                <MenuItem Header="编辑连接" Click="OnMenuEdit"/>
+                <MenuItem Header="删除连接" Click="OnMenuDelete"/>
+              </ContextMenu>
+            </TreeView.ContextMenu>
+          </TreeView>
+        </Grid>
+      </Border>
+
+      <!-- 分隔条 -->
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns"/>
+
+      <!-- ─── 标签页区域 ─── -->
+      <Grid Grid.Column="2">
+        <!-- 有标签页时 -->
+        <TabControl IsVisible="{Binding HasTabs}"
+                    ItemsSource="{Binding Tabs}"
+                    SelectedItem="{Binding ActiveTab, Mode=TwoWay}">
+          <TabControl.ItemTemplate>
+            <DataTemplate DataType="vm:QueryTabViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                <Button Content="✕" FontSize="10" Padding="4,2"
+                        Background="Transparent" BorderThickness="0"
+                        Click="OnCloseTab" Tag="{Binding}"/>
+              </StackPanel>
+            </DataTemplate>
+          </TabControl.ItemTemplate>
+          <TabControl.ContentTemplate>
+            <DataTemplate DataType="vm:QueryTabViewModel">
+              <views:QueryTabView/>
+            </DataTemplate>
+          </TabControl.ContentTemplate>
+        </TabControl>
+
+        <!-- 无标签页时的欢迎界面 -->
+        <Border IsVisible="{Binding !HasTabs}" Background="#1e1e2e">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
+            <Border Width="64" Height="64" CornerRadius="16" BoxShadow="0 0 20 #3b82f644">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                  <GradientStop Offset="0" Color="#3b82f6"/>
+                  <GradientStop Offset="1" Color="#8b5cf6"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <TextBlock Text="D" FontSize="36" FontWeight="Bold" Foreground="White"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel HorizontalAlignment="Center" Spacing="6">
+              <TextBlock Text="欢迎使用 DbStudio" FontSize="20" FontWeight="Bold"
+                         Foreground="#cdd6f4" HorizontalAlignment="Center"/>
+              <TextBlock Text="左侧双击连接展开库表 · 双击表名浏览数据 · 点击「SQL查询」编写SQL"
+                         Foreground="#7f849c" FontSize="13" HorizontalAlignment="Center"/>
+            </StackPanel>
+            <Button Classes="primary" Command="{Binding AddConnectionCommand}" HorizontalAlignment="Center">
+              <TextBlock Text="＋ 新建连接"/>
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

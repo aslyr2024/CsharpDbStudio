@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DbStudio 查询编辑器</title>
+<style>
+  :root{
+    --bg:#1e1e2e; --bg2:#181825; --panel:#11111b; --surface:#1e1e2e; --border:#313244;
+    --text:#cdd6f4; --muted:#7f849c; --accent:#3b82f6; --accent2:#8b5cf6;
+    --ok:#a6e3a1; --err:#f38ba8; --warn:#f9e2af;
+    --mono:'JetBrains Mono','Cascadia Code','Consolas','Menlo',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI','Inter',system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:linear-gradient(90deg,rgba(59,130,246,.16),rgba(139,92,246,.10));border-bottom:1px solid var(--border)}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.3px}
+  .logo .dot{width:15px;height:15px;border-radius:4px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 0 12px rgba(59,130,246,.6)}
+  .toolbar{display:flex;align-items:center;gap:6px;margin-left:14px;flex-wrap:wrap}
+  .tbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:5px 11px;border-radius:6px;cursor:pointer;font-size:12px;transition:.15s}
+  .tbtn:hover{border-color:var(--accent);color:#fff;background:#262637}
+  .tbtn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;font-weight:600}
+  .tbtn.primary:hover{filter:brightness(1.12)}
+  .tbtn.danger{border-color:rgba(243,139,168,.3);color:var(--err)}
+  .tbtn.danger:hover{background:rgba(243,139,168,.12);border-color:var(--err)}
+  select.db,select.pgs{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:12px;min-width:120px}
+  select.pgs{min-width:80px}
+  .spacer{flex:1}
+  .body{flex:1;display:flex;flex-direction:column;min-height:0}
+  .editor-wrap{flex:1 1 45%;min-height:80px;position:relative;background:#1e1e2e}
+  #editor{position:absolute;inset:0}
+  #ta{position:absolute;inset:0;width:100%;height:100%;background:#1e1e2e;color:#cdd6f4;border:0;outline:none;padding:10px;font-family:var(--mono);font-size:13px;resize:none;tab-size:2}
+  .splitter{height:6px;background:var(--border);cursor:row-resize}
+  .splitter:hover{background:var(--accent)}
+  .results{flex:1 1 55%;min-height:120px;background:var(--panel);display:flex;flex-direction:column}
+  .res-tabs{display:flex;align-items:center;gap:0;border-bottom:1px solid var(--border);background:var(--bg2)}
+  .res-tab{padding:8px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;font-size:12px}
+  .res-tab.active{color:var(--text);border-bottom-color:var(--accent)}
+  .res-body{flex:1;overflow:auto;padding:0}
+  .statusbar{display:flex;align-items:center;gap:14px;padding:5px 12px;background:var(--bg2);border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+  table.data{border-collapse:collapse;width:100%;font-size:12px}
+  table.data th{position:sticky;top:0;background:#262637;color:#a6d6ff;text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-weight:600;z-index:1}
+  table.data td{padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap;max-width:400px;overflow:hidden;text-overflow:ellipsis}
+  table.data tr:hover td{background:rgba(59,130,246,.06)}
+  td.null{color:var(--muted);font-style:italic}
+  td.editable{cursor:pointer}
+  td.editable:hover{background:rgba(59,130,246,.12)}
+  td.editing{background:rgba(59,130,246,.18);outline:2px solid var(--accent);outline-offset:-2px}
+  td.saved{background:rgba(166,227,161,.15);transition:background .8s}
+  td.long-text{cursor:zoom-in}
+  td.long-text:hover{background:rgba(139,92,246,.10)}
+  .row-del{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:4px;cursor:pointer;color:var(--muted);font-size:14px;border:none;background:transparent}
+  .row-del:hover{background:rgba(243,139,168,.18);color:var(--err)}
+  .msg{padding:14px;font-family:var(--mono);white-space:pre-wrap;line-height:1.6}
+  .msg.err{color:var(--err)}
+  .msg.ok{color:var(--ok)}
+  .msg.info{color:var(--muted)}
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(17,17,27,.88);z-index:9;color:var(--muted)}
+  .spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;background:rgba(166,227,161,.12);color:var(--ok)}
+  .badge.err{background:rgba(243,139,168,.14);color:var(--err)}
+  .badge.busy{background:rgba(249,226,175,.14);color:var(--warn)}
+  .badge.table{background:rgba(139,92,246,.14);color:#b4befe}
+
+  /* Pagination bar */
+  .pagination{display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--bg2);border-top:1px solid var(--border);font-size:12px}
+  .pagination button{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:4px 12px;border-radius:5px;cursor:pointer;font-size:12px}
+  .pagination button:hover:not(:disabled){border-color:var(--accent);background:#262637}
+  .pagination button:disabled{opacity:.4;cursor:not-allowed}
+  .pagination input.page-input{width:50px;text-align:center;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px;font-size:12px}
+  .pagination .page-info{color:var(--muted)}
+
+  /* Modal */
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:100}
+  .modal{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:24px;min-width:520px;max-width:90vw;max-height:85vh;overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,.4)}
+  .modal.wide{min-width:720px}
+  .modal h3{margin:0 0 16px;font-size:16px;color:var(--text)}
+  .modal label{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}
+  .modal input,.modal select{width:100%;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:12px}
+  .modal input:focus,.modal select:focus{border-color:var(--accent);outline:none}
+  .modal textarea{width:100%;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px;font-family:var(--mono);font-size:13px;line-height:1.5;resize:vertical;min-height:300px;max-height:60vh}
+  .modal textarea:focus{border-color:var(--accent);outline:none}
+  .col-row{display:grid;grid-template-columns:1fr 1fr 50px 50px 30px;gap:6px;align-items:center;margin-bottom:6px}
+  .col-row input,.col-row select{margin-bottom:0}
+  .col-row .del-col{background:transparent;border:1px solid var(--border);border-radius:5px;color:var(--err);cursor:pointer;padding:6px;font-size:14px}
+  .col-row .del-col:hover{background:rgba(243,139,168,.12)}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  .modal .field-info{color:var(--muted);font-size:11px;margin-bottom:8px}
+
+  /* Inline save/cancel buttons for cell editing */
+  .cell-actions{position:fixed;display:flex;gap:4px;z-index:50}
+  .cell-actions button{border:1px solid var(--border);border-radius:4px;padding:3px 10px;cursor:pointer;font-size:11px;background:var(--surface);color:var(--text)}
+  .cell-actions .btn-save{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;font-weight:600}
+  .cell-actions .btn-save:hover{filter:brightness(1.12)}
+  .cell-actions .btn-cancel{color:var(--err)}
+  .cell-actions .btn-cancel:hover{background:rgba(243,139,168,.12)}
+
+  /* SQL 帮助侧滑面板 */
+  .sql-help-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:90;opacity:0;pointer-events:none;transition:opacity .2s}
+  .sql-help-overlay.open{opacity:1;pointer-events:auto}
+  .sql-help{position:fixed;top:0;right:-460px;width:450px;height:100%;background:var(--bg);border-left:1px solid var(--border);z-index:91;overflow-y:auto;transition:right .25s ease;box-shadow:-4px 0 24px rgba(0,0,0,.3)}
+  .sql-help.open{right:0}
+  .sql-help-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:2}
+  .sql-help-header h3{margin:0;font-size:15px}
+  .sql-help-close{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px 8px;border-radius:4px}
+  .sql-help-close:hover{background:var(--surface);color:var(--text)}
+  .sql-help-tabs{display:flex;gap:0;padding:0 20px;border-bottom:1px solid var(--border);position:sticky;top:53px;background:var(--bg);z-index:1;overflow-x:auto}
+  .sql-help-tab{padding:10px 14px;cursor:pointer;color:var(--muted);font-size:12px;white-space:nowrap;border-bottom:2px solid transparent;transition:.15s}
+  .sql-help-tab:hover{color:var(--text)}
+  .sql-help-tab.active{color:var(--text);border-bottom-color:var(--accent)}
+  .sql-help-body{padding:16px 20px}
+  .sql-snippet{background:var(--panel);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;overflow:hidden}
+  .sql-snippet-title{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg2);font-size:12px;font-weight:600;color:var(--text)}
+  .sql-snippet-copy{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:600;transition:.15s}
+  .sql-snippet-copy:hover{filter:brightness(1.15)}
+  .sql-snippet-copy.copied{background:var(--ok)}
+  .sql-snippet-code{padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.6;color:#a6d6ff;white-space:pre-wrap;word-break:break-all}
+  .sql-snippet-code .kw{color:#cba6f7;font-weight:600}
+  .sql-snippet-code .str{color:#a6e3a1}
+  .sql-snippet-code .cmt{color:var(--muted);font-style:italic}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo"><span class="dot"></span><span>DbStudio</span></div>
+  <div class="toolbar">
+    <select id="db" class="db" title="当前数据库"></select>
+    <button class="tbtn primary" onclick="run()">▶ 运行</button>
+    <button class="tbtn" onclick="runSelected()">⇥ 运行选中</button>
+    <button class="tbtn" onclick="formatSql()">✦ 格式化</button>
+    <button class="tbtn" onclick="clearEditor()">🗑 清空</button>
+    <button class="tbtn" onclick="exportCsv()">⤓ 导出CSV</button>
+    <button class="tbtn" onclick="showCreateTableDialog()">＋ 新建表</button>
+    <button class="tbtn danger" id="btnDropTable" onclick="confirmDropTable()" style="display:none">✕ 删除表</button>
+    <button class="tbtn" onclick="toggleSqlHelp()">📖 SQL帮助</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="badge" id="connstate">就绪</span>
+</div>
+<div class="body">
+  <div class="editor-wrap" id="editorWrap">
+    <div id="editor"></div>
+    <textarea id="ta" style="display:none" spellcheck="false"></textarea>
+    <div class="loading" id="loading"><div class="spinner"></div><div>正在加载编辑器…</div></div>
+  </div>
+  <div class="splitter" id="splitter"></div>
+  <div class="results">
+    <div class="res-tabs">
+      <div class="res-tab active" data-tab="result" onclick="switchTab('result')">结果</div>
+      <div class="res-tab" data-tab="message" onclick="switchTab('message')">消息</div>
+    </div>
+    <div class="res-body" id="resBody">
+      <div class="msg info">输入 SQL 并按 Ctrl+Enter 运行。</div>
+    </div>
+    <div class="pagination" id="pagination" style="display:none">
+      <button onclick="goPrevPage()" id="btnPrev">◀ 上一页</button>
+      <span class="page-info">第</span>
+      <input type="number" class="page-input" id="pageInput" value="1" min="1" onchange="goToPage()"/>
+      <span class="page-info" id="pageTotal">/ 1 页</span>
+      <button onclick="goNextPage()" id="btnNext">下一页 ▶</button>
+      <span style="flex:1"></span>
+      <span class="page-info">每页</span>
+      <select id="pageSizeSelect" class="pgs" onchange="changePageSize()">
+        <option value="50">50</option>
+        <option value="100" selected>100</option>
+        <option value="200">200</option>
+        <option value="500">500</option>
+      </select>
+      <span class="page-info" id="totalInfo">共 0 行</span>
+    </div>
+  </div>
+</div>
+<div class="statusbar">
+  <span id="sRows">-</span>
+  <span id="sTime">-</span>
+  <span style="margin-left:auto">Ctrl+Enter 运行 · 点击单元格编辑 · 长内容点击展开</span>
+</div>
+
+<!-- 新建表对话框 -->
+<div class="modal-overlay" id="createTableModal" style="display:none">
+  <div class="modal">
+    <h3>新建表</h3>
+    <label>表名</label>
+    <input type="text" id="ctTableName" placeholder="my_table"/>
+    <label>列定义</label>
+    <div id="ctColumns"></div>
+    <button class="tbtn" onclick="addColumnRow()" style="margin-bottom:16px">＋ 添加列</button>
+    <div class="modal-actions">
+      <button class="tbtn" onclick="closeCreateTableDialog()">取消</button>
+      <button class="tbtn primary" onclick="executeCreateTable()">创建表</button>
+    </div>
+  </div>
+</div>
+
+<!-- 长内容查看/编辑对话框 -->
+<div class="modal-overlay" id="cellEditModal" style="display:none">
+  <div class="modal wide">
+    <h3 id="cellEditTitle">查看/编辑内容</h3>
+    <div class="field-info" id="cellEditInfo"></div>
+    <textarea id="cellEditTextarea" spellcheck="false"></textarea>
+    <div class="modal-actions">
+      <button class="tbtn" onclick="closeCellEditModal()">取消</button>
+      <button class="tbtn primary" onclick="saveCellFromModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- SQL 帮助侧滑面板 -->
+<div class="sql-help-overlay" id="sqlHelpOverlay" onclick="toggleSqlHelp()"></div>
+<div class="sql-help" id="sqlHelpPanel">
+  <div class="sql-help-header">
+    <h3>📖 SQL 速查手册</h3>
+    <button class="sql-help-close" onclick="toggleSqlHelp()">✕</button>
+  </div>
+  <div class="sql-help-tabs" id="sqlHelpTabs"></div>
+  <div class="sql-help-body" id="sqlHelpBody"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.js" onerror="window.__loaderFailed=true"></script>
+<script>
+const CONN = __CONN_ID__;
+const INIT_DB = __DB_JSON__;
+const INIT_SQL = __SQL_JSON__;
+const TABLE_NAME = __TABLE_JSON__;
+const AUTORUN = __AUTORUN__;
+let monacoReady=false, editor=null, currentDb=INIT_DB, lastResult=null;
+let currentPage=1, pageSize=100, totalPages=1, totalRows=0;
+let pkColumn=null;
+var editingCell=null;       // 当前正在编辑的 td 元素
+var editingInput=null;      // 覆盖在 td 上的 input 元素
+var cellActionsDiv=null;    // 保存/取消按钮浮层
+var modalEditContext=null;  // 模态编辑上下文 {td, col, pkVal, oldVal}
+
+function $(id){return document.getElementById(id);}
+
+function init(){
+  loadDatabases();
+  if(TABLE_NAME){
+    $('btnDropTable').style.display='';
+    $('pageSizeSelect').value='100';
+    pageSize=100;
+  }
+  const to=setTimeout(function(){ if(!monacoReady) fallback(); },7000);
+  if(window.__loaderFailed || typeof require==='undefined'){ clearTimeout(to); fallback(); return; }
+  try{
+    require.config({paths:{vs:'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs'}});
+    require(['vs/editor/editor.main'],function(){
+      monacoReady=true;
+      clearTimeout(to);
+      editor=monaco.editor.create($('editor'),{
+        value:INIT_SQL, language:'sql', theme:'vs-dark',
+        automaticLayout:true, fontSize:13, lineHeight:20,
+        minimap:{enabled:false}, scrollBeyondLastLine:false,
+        fontFamily:"'JetBrains Mono','Cascadia Code','Consolas',monospace",
+        padding:{top:8}, smoothScrolling:true, renderLineHighlight:'all',
+        wordWrap:'on'
+      });
+      editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.Enter, run);
+      $('loading').style.display='none';
+      if(AUTORUN){
+        if(TABLE_NAME) loadTablePage(1);
+        else run();
+      }
+    },function(){ clearTimeout(to); if(!monacoReady) fallback(); });
+  }catch(e){ clearTimeout(to); fallback(); }
+}
+
+function fallback(){
+  if(monacoReady) return;
+  $('editor').style.display='none';
+  var ta=$('ta'); ta.style.display='block'; ta.value=INIT_SQL;
+  $('loading').style.display='none';
+  document.addEventListener('keydown',function(e){
+    if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ e.preventDefault(); run(); }
+  });
+  if(AUTORUN){
+    if(TABLE_NAME) loadTablePage(1);
+    else run();
+  }
+}
+
+function getValue(){ return (monacoReady&&editor) ? editor.getValue() : $('ta').value; }
+function setValue(v){ if(monacoReady&&editor) editor.setValue(v); else $('ta').value=v; }
+function getSelection(){
+  if(monacoReady&&editor){
+    var sel=editor.getSelection();
+    if(sel && !sel.isEmpty()) return editor.getModel().getValueInRange(sel);
+  }
+  var ta=$('ta');
+  if(ta.selectionStart!==ta.selectionEnd) return ta.value.substring(ta.selectionStart,ta.selectionEnd);
+  return null;
+}
+
+async function loadDatabases(){
+  try{
+    const r=await fetch('/api/databases?conn='+CONN);
+    if(!r.ok){ $('connstate').textContent='连接异常'; $('connstate').className='badge err'; return; }
+    const list=await r.json();
+    const sel=$('db'); sel.innerHTML='';
+    if(!list.length){ var o=document.createElement('option'); o.value=''; o.textContent='(默认)'; sel.appendChild(o); }
+    list.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=d; if(d===INIT_DB) o.selected=true; sel.appendChild(o); });
+    currentDb=sel.value||INIT_DB||'';
+    sel.onchange=function(){ currentDb=sel.value; if(TABLE_NAME) loadTablePage(1); };
+  }catch(e){ $('connstate').textContent='数据库列表加载失败'; $('connstate').className='badge err'; }
+}
+
+function setBadge(text,cls){ $('connstate').textContent=text; $('connstate').className='badge'+(cls?(' '+cls):''); }
+
+// ── 表浏览模式：分页加载 ──
+
+async function loadTablePage(page){
+  if(!TABLE_NAME) return;
+  currentPage=page;
+  clearCellActions();
+  setBadge('加载中…','busy');
+  $('pagination').style.display='flex';
+  try{
+    const r=await fetch('/api/query-table',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, table:TABLE_NAME, page:page, pageSize:pageSize})});
+    const res=await r.json();
+    lastResult=res;
+    pkColumn=res.pkColumn;
+    renderEditableTable(res);
+    updatePagination(res);
+    $('sTime').textContent='耗时 '+(res.elapsedMs||0)+' ms';
+    setBadge(res.isError?'失败':(TABLE_NAME?'表: '+TABLE_NAME:'成功'), res.isError?'err':'table');
+  }catch(e){
+    showMsg('请求失败：'+e,'err');
+    setBadge('错误','err');
+  }
+}
+
+function updatePagination(res){
+  totalRows=res.totalRows||0;
+  totalPages=Math.max(1, Math.ceil(totalRows/pageSize));
+  $('pageInput').value=currentPage;
+  $('pageInput').max=totalPages;
+  $('pageTotal').textContent='/ '+totalPages+' 页';
+  $('totalInfo').textContent='共 '+totalRows+' 行';
+  $('btnPrev').disabled=currentPage<=1;
+  $('btnNext').disabled=currentPage>=totalPages;
+}
+
+function goPrevPage(){ if(currentPage>1) loadTablePage(currentPage-1); }
+function goNextPage(){ if(currentPage<totalPages) loadTablePage(currentPage+1); }
+function goToPage(){
+  var p=parseInt($('pageInput').value)||1;
+  p=Math.max(1,Math.min(totalPages,p));
+  loadTablePage(p);
+}
+function changePageSize(){
+  pageSize=parseInt($('pageSizeSelect').value)||100;
+  loadTablePage(1);
+}
+
+// ── 普通查询模式 ──
+
+async function run(selectedOnly){
+  var sel = selectedOnly? getSelection():null;
+  var sql = (sel && sel.trim())? sel : getValue();
+  if(!sql || !sql.trim()){ showMsg('请输入 SQL。','info'); return; }
+  $('pagination').style.display='none';
+  clearCellActions();
+  setBadge('执行中…','busy');
+  try{
+    const r=await fetch('/api/execute',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, sql:sql})});
+    const res=await r.json();
+    lastResult=res;
+    renderResult(res);
+    $('sTime').textContent='耗时 '+(res.elapsedMs||0)+' ms';
+  }catch(e){
+    showMsg('请求失败：'+e,'err');
+    setBadge('错误','err');
+  }
+}
+function runSelected(){ run(true); }
+
+function renderResult(res){
+  if(res.isError){ setBadge('失败','err'); showMsg(res.message||'执行出错','err'); return; }
+  setBadge(TABLE_NAME?('表: '+TABLE_NAME):'成功', TABLE_NAME?'table':'');
+  if(res.columns && res.columns.length){
+    renderTable(res);
+    $('sRows').textContent=res.rows.length+' 行';
+    switchTab('result');
+  } else {
+    $('resBody').innerHTML='<div class="msg ok">'+escapeHtml(res.message||'执行成功')+'</div>';
+    $('sRows').textContent='受影响 '+res.affected;
+    switchTab('message');
+  }
+}
+
+function renderTable(res){
+  var h='<table class="data"><thead><tr><th>#</th>';
+  res.columns.forEach(function(c){ h+='<th>'+escapeHtml(c)+'</th>'; });
+  h+='</tr></thead><tbody>';
+  res.rows.forEach(function(row,i){
+    h+='<tr><td style="color:var(--muted)">'+(i+1)+'</td>';
+    row.forEach(function(v){ if(v===null||v===undefined) h+='<td class="null">NULL</td>'; else h+='<td title="'+escapeHtml(v)+'">'+escapeHtml(v)+'</td>'; });
+    h+='</tr>';
+  });
+  h+='</tbody></table>';
+  $('resBody').innerHTML=h;
+}
+
+// ── 可编辑表格（表浏览模式）──
+
+var LONG_TEXT_THRESHOLD = 80;  // 超过此长度，点击时弹模态
+
+function renderEditableTable(res){
+  if(res.isError){ setBadge('失败','err'); showMsg(res.message||'执行出错','err'); return; }
+  if(!res.columns || !res.columns.length){
+    $('resBody').innerHTML='<div class="msg info">表为空或无数据</div>';
+    $('sRows').textContent='0 行';
+    return;
+  }
+  var pkIdx=-1;
+  if(pkColumn){
+    pkIdx=res.columns.indexOf(pkColumn);
+  }
+  var canEdit = pkIdx>=0;
+
+  var h='<table class="data"><thead><tr><th>#</th>';
+  res.columns.forEach(function(c){
+    var pkMark = (canEdit && c===pkColumn)?' 🔑':'';
+    h+='<th>'+escapeHtml(c)+pkMark+'</th>';
+  });
+  if(canEdit) h+='<th style="width:30px"> </th>';
+  h+='</tr></thead><tbody>';
+  res.rows.forEach(function(row,i){
+    var pkVal = pkIdx>=0 ? row[pkIdx] : null;
+    h+='<tr data-row="'+i+'" data-pk="'+escapeHtml(pkVal||'')+'"><td style="color:var(--muted)">'+(i+1)+'</td>';
+    row.forEach(function(v,ci){
+      var colName=res.columns[ci];
+      var isPk = canEdit && ci===pkIdx;
+      var valStr = (v===null||v===undefined) ? '' : String(v);
+      var isNull = (v===null||v===undefined);
+
+      if(canEdit && !isPk){
+        if(isNull){
+          h+='<td class="editable null" data-col="'+escapeHtml(colName)+'" data-pk="'+escapeHtml(pkVal||'')+'" data-null="1">NULL</td>';
+        } else if(valStr.length > LONG_TEXT_THRESHOLD || valStr.indexOf('\n')>=0){
+          h+='<td class="editable long-text" data-col="'+escapeHtml(colName)+'" data-pk="'+escapeHtml(pkVal||'')+'" title="'+escapeHtml(valStr)+'" data-long="1">'+escapeHtml(valStr.substring(0,80))+'…</td>';
+        } else {
+          h+='<td class="editable" data-col="'+escapeHtml(colName)+'" data-pk="'+escapeHtml(pkVal||'')+'" title="'+escapeHtml(valStr)+'">'+escapeHtml(valStr)+'</td>';
+        }
+      } else {
+        if(isNull) h+='<td class="null">NULL</td>';
+        else if(valStr.length > LONG_TEXT_THRESHOLD || valStr.indexOf('\n')>=0)
+          h+='<td class="long-text" title="'+escapeHtml(valStr)+'" onclick="showCellViewModal(\''+escapeHtml(colName)+'\',\''+escapeHtml(valStr).replace(/'/g,"\\'")+'\')">'+escapeHtml(valStr.substring(0,80))+'…</td>';
+        else h+='<td title="'+escapeHtml(valStr)+'">'+escapeHtml(valStr)+'</td>';
+      }
+    });
+    if(canEdit) h+='<td><span class="row-del" onclick="deleteRow('+i+',\''+escapeHtml(pkVal||'')+'\')" title="删除此行">✕</span></td>';
+    h+='</tr>';
+  });
+  h+='</tbody></table>';
+  $('resBody').innerHTML=h;
+  $('sRows').textContent=res.rows.length+' / '+res.totalRows+' 行';
+
+  // Attach click handlers for editable cells
+  document.querySelectorAll('td.editable').forEach(function(td){
+    td.addEventListener('click', onCellClick);
+  });
+}
+
+// ── 单元格编辑：点击进入编辑，弹出保存/取消按钮 ──
+
+function onCellClick(e){
+  var td=e.currentTarget;
+  // 如果已有正在编辑的单元格，先清理
+  if(editingCell && editingCell!==td){
+    cancelCellEdit(editingCell);
+  }
+  if(editingCell===td) return;  // 已经在编辑
+
+  // 如果是长文本，用模态编辑
+  if(td.getAttribute('data-long')==='1'){
+    var col=td.getAttribute('data-col');
+    var pkVal=td.getAttribute('data-pk');
+    var oldVal=td.getAttribute('title')||'';
+    showCellEditModal(col, pkVal, oldVal, td);
+    return;
+  }
+
+  startInlineEdit(td);
+}
+
+function startInlineEdit(td){
+  editingCell=td;
+  td.classList.add('editing');
+
+  // 如果是 NULL，清空显示
+  var wasNull=td.classList.contains('null');
+  if(wasNull){
+    td.setAttribute('data-was-null','1');
+  }
+  var oldVal=td.getAttribute('title')||'';
+  var col=td.getAttribute('data-col');
+  var pkVal=td.getAttribute('data-pk');
+
+  // 用 <input> 覆盖 td，确保 Enter 不换行
+  var rect=td.getBoundingClientRect();
+  var input=document.createElement('input');
+  input.type='text';
+  input.value=wasNull?'':oldVal;
+  input.className='cell-input';
+  input.style.cssText='position:fixed;left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;height:'+rect.height+'px;background:#1e1e2e;color:#cdd6f4;border:2px solid var(--accent);outline:none;padding:4px 6px;font-size:12px;font-family:inherit;z-index:40;box-sizing:border-box';
+  document.body.appendChild(input);
+  editingInput=input;
+  input.focus();
+  input.select();
+
+  // 隐藏原 td 内容
+  td.style.visibility='hidden';
+
+  // Enter = 保存，Escape = 取消
+  input.addEventListener('keydown', function(e){
+    if(e.key==='Enter'){ e.preventDefault(); e.stopPropagation(); confirmInlineEdit(); }
+    if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); cancelInlineEdit(); }
+  });
+
+  // blur 时延迟检测：如果焦点跑到按钮上就不取消
+  input.addEventListener('blur', function(e){
+    setTimeout(function(){
+      if(editingInput && document.activeElement!==editingInput){
+        if(cellActionsDiv && (cellActionsDiv.contains(document.activeElement) || cellActionsDiv.querySelector(':hover'))) return;
+        cancelInlineEdit();
+      }
+    },300);
+  });
+
+  // 显示保存/取消按钮
+  showCellActionsForInput(input);
+}
+
+function showCellActionsForInput(input){
+  clearCellActions();
+  var rect=input.getBoundingClientRect();
+  cellActionsDiv=document.createElement('div');
+  cellActionsDiv.className='cell-actions';
+  cellActionsDiv.style.left=rect.left+'px';
+  cellActionsDiv.style.top=(rect.bottom+4)+'px';
+  cellActionsDiv.innerHTML='<button class="btn-save" onmousedown="event.preventDefault()" onclick="confirmInlineEdit()">✓ 保存</button>'+
+    '<button class="btn-cancel" onmousedown="event.preventDefault()" onclick="cancelInlineEdit()">✕ 取消</button>';
+  document.body.appendChild(cellActionsDiv);
+}
+
+function clearCellActions(){
+  if(cellActionsDiv){
+    cellActionsDiv.remove();
+    cellActionsDiv=null;
+  }
+}
+
+function confirmInlineEdit(){
+  if(!editingCell || !editingInput) return;
+  var td=editingCell;
+  var col=td.getAttribute('data-col');
+  var pkVal=td.getAttribute('data-pk');
+  var newVal=editingInput.value.trim();
+  var oldVal=td.getAttribute('title')||'';
+  var wasNull=td.getAttribute('data-was-null')==='1';
+
+  // 清理 input
+  editingInput.remove();
+  editingInput=null;
+  td.style.visibility='';
+  td.classList.remove('editing');
+  clearCellActions();
+
+  // If empty and was null, revert
+  if(newVal===''){
+    if(wasNull){
+      td.classList.add('null');
+      td.textContent='NULL';
+    }
+    editingCell=null;
+    return;
+  }
+
+  if(newVal===oldVal){
+    editingCell=null;
+    return;
+  }
+
+  doSaveCell(td, col, pkVal, newVal, oldVal);
+}
+
+function cancelInlineEdit(){
+  if(!editingCell) return;
+  var td=editingCell;
+  var wasNull=td.getAttribute('data-was-null')==='1';
+  var oldVal=td.getAttribute('title')||'';
+
+  if(editingInput){ editingInput.remove(); editingInput=null; }
+  td.style.visibility='';
+  td.classList.remove('editing');
+  if(wasNull){
+    td.classList.add('null');
+    td.textContent='NULL';
+  } else {
+    td.textContent=oldVal.length>LONG_TEXT_THRESHOLD? oldVal.substring(0,80)+'…' : oldVal;
+  }
+  editingCell=null;
+  clearCellActions();
+}
+
+async function doSaveCell(td, col, pkVal, newVal, oldVal){
+  setBadge('保存中…','busy');
+  try{
+    var r=await fetch('/api/save-cell',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, table:TABLE_NAME, pkCol:pkColumn, pkVal:pkVal, col:col, val:newVal})});
+    var res=await r.json();
+    if(res.isError){
+      setBadge('保存失败','err');
+      showMsg('保存失败：'+res.message,'err');
+      td.textContent=oldVal;
+    } else {
+      td.setAttribute('title', newVal);
+      td.textContent=newVal;
+      td.classList.add('saved');
+      setTimeout(function(){ td.classList.remove('saved'); }, 1500);
+      setBadge('已保存','table');
+    }
+  }catch(ex){
+    setBadge('保存失败','err');
+    td.textContent=oldVal;
+  }
+  editingCell=null;
+  clearCellActions();
+}
+
+// ── 长内容查看模态（只读）──
+
+function showCellViewModal(col, val){
+  $('cellEditTitle').textContent='查看内容 — '+col;
+  $('cellEditInfo').textContent='内容长度: '+val.length+' 字符';
+  $('cellEditTextarea').value=val;
+  $('cellEditTextarea').setAttribute('readonly','readonly');
+  $('cellEditModal').querySelector('.tbtn.primary').style.display='none';
+  $('cellEditModal').style.display='flex';
+  modalEditContext=null;
+}
+
+// ── 长内容编辑模态（可编辑）──
+
+function showCellEditModal(col, pkVal, oldVal, td){
+  $('cellEditTitle').textContent='编辑内容 — '+col;
+  $('cellEditInfo').textContent='内容长度: '+oldVal.length+' 字符 · 修改后点击保存';
+  $('cellEditTextarea').value=oldVal;
+  $('cellEditTextarea').removeAttribute('readonly');
+  $('cellEditModal').querySelector('.tbtn.primary').style.display='';
+  $('cellEditModal').style.display='flex';
+  modalEditContext={td:td, col:col, pkVal:pkVal, oldVal:oldVal};
+}
+
+function closeCellEditModal(){
+  $('cellEditModal').style.display='none';
+  modalEditContext=null;
+}
+
+async function saveCellFromModal(){
+  if(!modalEditContext){ closeCellEditModal(); return; }
+  var ctx=modalEditContext;
+  var newVal=$('cellEditTextarea').value;
+  closeCellEditModal();
+
+  if(newVal===ctx.oldVal) return;
+
+  var td=ctx.td;
+  // 更新 td 显示
+  td.setAttribute('title', newVal);
+  if(newVal.length>LONG_TEXT_THRESHOLD || newVal.indexOf('\n')>=0){
+    td.setAttribute('data-long','1');
+    td.textContent=newVal.substring(0,80)+'…';
+  } else {
+    td.removeAttribute('data-long');
+    td.textContent=newVal;
+  }
+
+  await doSaveCell(td, ctx.col, ctx.pkVal, newVal, ctx.oldVal);
+}
+
+// ── 删除行 ──
+
+async function deleteRow(rowIdx, pkVal){
+  if(!pkColumn){ showMsg('未检测到主键，无法删除行。','err'); return; }
+  if(!confirm('确定删除此行？（主键值: '+pkVal+'）')) return;
+  setBadge('删除中…','busy');
+  try{
+    var r=await fetch('/api/delete-row',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, table:TABLE_NAME, pkCol:pkColumn, pkVal:pkVal})});
+    var res=await r.json();
+    if(res.isError){
+      showMsg('删除失败：'+res.message,'err');
+      setBadge('失败','err');
+    } else {
+      setBadge('已删除','table');
+      loadTablePage(currentPage);
+    }
+  }catch(e){
+    showMsg('删除失败：'+e,'err');
+    setBadge('错误','err');
+  }
+}
+
+// ── 删除表 ──
+
+async function confirmDropTable(){
+  if(!TABLE_NAME) return;
+  if(!confirm('确定要删除表「'+TABLE_NAME+'」吗？此操作不可恢复！')) return;
+  setBadge('删除表中…','busy');
+  try{
+    var r=await fetch('/api/drop-table',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, table:TABLE_NAME})});
+    var res=await r.json();
+    if(res.isError){
+      showMsg('删除表失败：'+res.message,'err');
+      setBadge('失败','err');
+    } else {
+      showMsg('表「'+TABLE_NAME+'」已删除。','ok');
+      setBadge('已删除','');
+      $('resBody').innerHTML='<div class="msg ok">表已删除，请刷新连接树。</div>';
+    }
+  }catch(e){
+    showMsg('删除表失败：'+e,'err');
+    setBadge('错误','err');
+  }
+}
+
+// ── 新建表对话框 ──
+
+function showCreateTableDialog(){
+  $('createTableModal').style.display='flex';
+  $('ctTableName').value='new_table';
+  $('ctColumns').innerHTML='';
+  addColumnRow();
+  addColumnRow();
+  addColumnRow();
+}
+
+function closeCreateTableDialog(){
+  $('createTableModal').style.display='none';
+}
+
+function addColumnRow(){
+  var div=document.createElement('div');
+  div.className='col-row';
+  div.innerHTML='<input type="text" placeholder="列名" class="col-name"/>'+
+    '<select class="col-type">'+
+    '<option value="INT">INT</option>'+
+    '<option value="BIGINT">BIGINT</option>'+
+    '<option value="VARCHAR(255)" selected>VARCHAR(255)</option>'+
+    '<option value="TEXT">TEXT</option>'+
+    '<option value="DATETIME">DATETIME</option>'+
+    '<option value="DATE">DATE</option>'+
+    '<option value="DECIMAL(18,2)">DECIMAL(18,2)</option>'+
+    '<option value="BOOLEAN">BOOLEAN</option>'+
+    '<option value="INTEGER PRIMARY KEY AUTOINCREMENT">INTEGER PK AUTO</option>'+
+    '</select>'+
+    '<select class="col-nullable"><option value="1">NULL</option><option value="0">NOT NULL</option></select>'+
+    '<input type="checkbox" class="col-pk" title="主键"/>'+
+    '<button class="del-col" onclick="this.parentElement.remove()">✕</button>';
+  $('ctColumns').appendChild(div);
+}
+
+async function executeCreateTable(){
+  var tableName=$('ctTableName').value.trim();
+  if(!tableName){ alert('请输入表名'); return; }
+  var colRows=document.querySelectorAll('#ctColumns .col-row');
+  var columns=[];
+  colRows.forEach(function(row){
+    var name=row.querySelector('.col-name').value.trim();
+    if(!name) return;
+    columns.push({
+      name:name,
+      type:row.querySelector('.col-type').value,
+      nullable:row.querySelector('.col-nullable').value==='1',
+      pk:row.querySelector('.col-pk').checked
+    });
+  });
+  if(columns.length===0){ alert('请至少添加一个列'); return; }
+
+  setBadge('创建表中…','busy');
+  try{
+    var r=await fetch('/api/create-table',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conn:CONN, db:currentDb, table:tableName, columns:columns})});
+    var res=await r.json();
+    if(res.isError){
+      showMsg('创建表失败：'+res.message,'err');
+      setBadge('失败','err');
+    } else {
+      showMsg('表「'+tableName+'」创建成功，请刷新连接树。','ok');
+      setBadge('已创建','');
+      closeCreateTableDialog();
+    }
+  }catch(e){
+    showMsg('创建表失败：'+e,'err');
+    setBadge('错误','err');
+  }
+}
+
+// ── 通用功能 ──
+
+function showMsg(text,type){
+  $('resBody').innerHTML='<div class="msg '+(type||'info')+'">'+escapeHtml(text)+'</div>';
+  switchTab('message');
+}
+
+function switchTab(tab){
+  document.querySelectorAll('.res-tab').forEach(function(t){ t.classList.toggle('active',t.dataset.tab===tab); });
+}
+
+function clearEditor(){ setValue(''); }
+
+function exportCsv(){
+  if(!lastResult||!lastResult.columns||!lastResult.columns.length){ showMsg('没有可导出的结果集。','info'); return; }
+  var esc=function(v){ return (v===null||v===undefined)?'':'"'+String(v).replace(/"/g,'""')+'"'; };
+  var csv=lastResult.columns.map(esc).join(',')+'\n';
+  lastResult.rows.forEach(function(r){ csv+=r.map(esc).join(',')+'\n'; });
+  var blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='query_result.csv'; a.click();
+}
+
+function formatSql(){
+  var sql=getValue(); if(!sql.trim()) return;
+  var kw=['SELECT','FROM','WHERE','AND','OR','GROUP BY','ORDER BY','LIMIT','OFFSET','INSERT INTO','VALUES','UPDATE','SET','DELETE FROM','LEFT JOIN','RIGHT JOIN','INNER JOIN','JOIN','ON','HAVING','UNION','UNION ALL','CREATE TABLE','ALTER TABLE','ADD COLUMN','DROP COLUMN','PRIMARY KEY','FOREIGN KEY'];
+  var s=sql.replace(/\s+/g,' ');
+  kw.forEach(function(k){ s=s.replace(new RegExp('\\b'+k.replace(/ /g,'\\s')+'\\b','gi'),'\n'+k); });
+  s=s.replace(/,\s*/g,',\n    ').replace(/^\n+/,'').trim();
+  setValue(s);
+}
+
+function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); }
+
+// ── SQL 帮助面板 ──
+
+var sqlHelpData = {
+  'DDL 建表': [
+    { title: '创建表', sql: 'CREATE TABLE users (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  username VARCHAR(50) NOT NULL UNIQUE,\n  email VARCHAR(100) NOT NULL,\n  age INTEGER DEFAULT 0,\n  created_at DATETIME DEFAULT CURRENT_TIMESTAMP\n);' },
+    { title: '创建表（带外键）', sql: 'CREATE TABLE orders (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL,\n  amount DECIMAL(10,2) NOT NULL,\n  status VARCHAR(20) DEFAULT \'pending\',\n  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n);' },
+    { title: '修改表 - 添加列', sql: 'ALTER TABLE users\nADD COLUMN phone VARCHAR(20);' },
+    { title: '修改表 - 修改列类型', sql: 'ALTER TABLE users\nMODIFY COLUMN age BIGINT;' },
+    { title: '修改表 - 重命名列', sql: 'ALTER TABLE users\nRENAME COLUMN username TO login_name;' },
+    { title: '修改表 - 删除列', sql: 'ALTER TABLE users\nDROP COLUMN phone;' },
+    { title: '重命名表', sql: 'ALTER TABLE users\nRENAME TO members;' },
+    { title: '删除表', sql: 'DROP TABLE IF EXISTS users;' },
+    { title: '清空表数据', sql: 'TRUNCATE TABLE users;' },
+    { title: '创建索引', sql: 'CREATE INDEX idx_users_email\nON users(email);' },
+    { title: '创建唯一索引', sql: 'CREATE UNIQUE INDEX idx_users_username\nON users(username);' },
+    { title: '删除索引', sql: 'DROP INDEX IF EXISTS idx_users_email;' },
+  ],
+  '查询 DQL': [
+    { title: '基础查询', sql: 'SELECT * FROM users\nORDER BY id DESC\nLIMIT 100;' },
+    { title: '条件查询', sql: 'SELECT id, username, email\nFROM users\nWHERE age >= 18\n  AND status = \'active\'\nORDER BY created_at DESC\nLIMIT 20 OFFSET 0;' },
+    { title: '分页查询', sql: '-- MySQL / PostgreSQL / SQLite\nSELECT * FROM users\nORDER BY id\nLIMIT 20 OFFSET 0;\n\n-- SQL Server\nSELECT * FROM users\nORDER BY id\nOFFSET 0 ROWS FETCH NEXT 20 ROWS ONLY;\n\n-- Oracle\nSELECT * FROM users\nFETCH FIRST 20 ROWS ONLY;' },
+    { title: '聚合统计', sql: 'SELECT\n  COUNT(*) AS total,\n  AVG(age) AS avg_age,\n  MIN(age) AS min_age,\n  MAX(age) AS max_age\nFROM users\nWHERE status = \'active\';' },
+    { title: '分组统计', sql: 'SELECT\n  status,\n  COUNT(*) AS count,\n  AVG(age) AS avg_age\nFROM users\nGROUP BY status\nHAVING COUNT(*) > 10\nORDER BY count DESC;' },
+    { title: '多表连接 (JOIN)', sql: 'SELECT\n  u.id,\n  u.username,\n  o.id AS order_id,\n  o.amount,\n  o.status\nFROM users u\nINNER JOIN orders o ON u.id = o.user_id\nWHERE o.status = \'pending\'\nORDER BY o.id DESC;' },
+    { title: '左连接 (LEFT JOIN)', sql: 'SELECT\n  u.username,\n  COUNT(o.id) AS order_count\nFROM users u\nLEFT JOIN orders o ON u.id = o.user_id\nGROUP BY u.id, u.username\nORDER BY order_count DESC;' },
+    { title: '子查询', sql: 'SELECT username, age\nFROM users\nWHERE age > (\n  SELECT AVG(age) FROM users\n)\nORDER BY age DESC;' },
+    { title: 'IN 子查询', sql: 'SELECT * FROM users\nWHERE id IN (\n  SELECT DISTINCT user_id FROM orders\n  WHERE amount > 1000\n)\nORDER BY id;' },
+    { title: 'EXISTS 子查询', sql: 'SELECT u.*\nFROM users u\nWHERE EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.user_id = u.id\n    AND o.status = \'pending\'\n);' },
+    { title: 'UNION 合并结果', sql: 'SELECT username AS name FROM users\nUNION\nSELECT email AS name FROM contacts\nORDER BY name;' },
+    { title: 'CASE 条件表达式', sql: 'SELECT\n  username,\n  age,\n  CASE\n    WHEN age < 18 THEN \'未成年\'\n    WHEN age < 60 THEN \'成年人\'\n    ELSE \'老年人\'\n  END AS age_group\nFROM users\nORDER BY age;' },
+    { title: '去重查询', sql: 'SELECT DISTINCT status\nFROM users\nORDER BY status;' },
+    { title: '模糊搜索 (LIKE)', sql: 'SELECT * FROM users\nWHERE username LIKE \'%admin%\'\n   OR email LIKE \'%@gmail.com\'\nORDER BY id;' },
+    { title: 'NULL 处理', sql: 'SELECT\n  username,\n  COALESCE(phone, \'未填写\') AS phone\nFROM users\nWHERE phone IS NULL\n   OR phone = \'\';' },
+    { title: '日期范围查询', sql: 'SELECT * FROM orders\nWHERE created_at >= \'2024-01-01\'\n  AND created_at < \'2025-01-01\'\nORDER BY created_at;' },
+    { title: '字符串函数', sql: 'SELECT\n  UPPER(username) AS upper_name,\n  LOWER(email) AS lower_email,\n  LENGTH(username) AS name_len,\n  SUBSTRING(email, 1, 10) AS email_prefix\nFROM users\nLIMIT 10;' },
+    { title: '排名函数', sql: 'SELECT\n  username,\n  amount,\n  ROW_NUMBER() OVER (ORDER BY amount DESC) AS row_num,\n  RANK() OVER (ORDER BY amount DESC) AS rank_val\nFROM orders\nORDER BY amount DESC\nLIMIT 20;' },
+  ],
+  '增删改 DML': [
+    { title: '插入单行', sql: 'INSERT INTO users (username, email, age)\nVALUES (\'john_doe\', \'john@example.com\', 25);' },
+    { title: '插入多行', sql: 'INSERT INTO users (username, email, age)\nVALUES\n  (\'alice\', \'alice@example.com\', 22),\n  (\'bob\', \'bob@example.com\', 30),\n  (\'carol\', \'carol@example.com\', 28);' },
+    { title: '插入或忽略 (INSERT OR IGNORE)', sql: 'INSERT OR IGNORE INTO users (username, email)\nVALUES (\'unique_user\', \'user@example.com\');' },
+    { title: '插入或替换 (REPLACE)', sql: 'REPLACE INTO users (id, username, email)\nVALUES (1, \'updated_name\', \'new@example.com\');' },
+    { title: '更新单行', sql: 'UPDATE users\nSET email = \'new_email@example.com\',\n    age = 26\nWHERE id = 1;' },
+    { title: '批量更新', sql: 'UPDATE users\nSET status = \'inactive\'\nWHERE last_login < \'2023-01-01\';' },
+    { title: '更新（带子查询）', sql: 'UPDATE orders\nSET status = \'shipped\'\nWHERE user_id IN (\n  SELECT id FROM users WHERE status = \'active\'\n);' },
+    { title: '删除行', sql: 'DELETE FROM users\nWHERE id = 1;' },
+    { title: '条件删除', sql: 'DELETE FROM orders\nWHERE status = \'cancelled\'\n  AND created_at < \'2023-01-01\';' },
+    { title: '删除所有数据', sql: 'DELETE FROM users;' },
+  ],
+  '视图/事务': [
+    { title: '创建视图', sql: 'CREATE VIEW v_active_users AS\nSELECT id, username, email\nFROM users\nWHERE status = \'active\';' },
+    { title: '查询视图', sql: 'SELECT * FROM v_active_users\nORDER BY username;' },
+    { title: '删除视图', sql: 'DROP VIEW IF EXISTS v_active_users;' },
+    { title: '开启事务', sql: 'BEGIN TRANSACTION;' },
+    { title: '提交事务', sql: 'COMMIT;' },
+    { title: '回滚事务', sql: 'ROLLBACK;' },
+    { title: '完整事务示例', sql: 'BEGIN TRANSACTION;\n\nUPDATE accounts\nSET balance = balance - 100\nWHERE user_id = 1;\n\nUPDATE accounts\nSET balance = balance + 100\nWHERE user_id = 2;\n\nCOMMIT;' },
+  ],
+  '数据库管理': [
+    { title: '查看表结构', sql: '-- MySQL\nDESC users;\n\n-- PostgreSQL / SQLite\n\\d users\n\n-- SQL Server\nsp_columns users;\n\n-- Oracle\nDESC users;' },
+    { title: '列出所有表', sql: '-- MySQL / MariaDB\nSHOW TABLES;\n\n-- PostgreSQL\nSELECT tablename FROM pg_tables\nWHERE schemaname = \'public\';\n\n-- SQLite\nSELECT name FROM sqlite_master\nWHERE type = \'table\';\n\n-- SQL Server\nSELECT name FROM sys.tables;' },
+    { title: '查看建表语句', sql: 'SHOW CREATE TABLE users;' },
+    { title: '查看索引', sql: 'SHOW INDEX FROM users;' },
+    { title: '创建数据库', sql: 'CREATE DATABASE mydb\nCHARACTER SET utf8mb4\nCOLLATE utf8mb4_general_ci;' },
+    { title: '删除数据库', sql: 'DROP DATABASE IF EXISTS mydb;' },
+    { title: '使用数据库', sql: 'USE mydb;' },
+    { title: '查看数据库版本', sql: 'SELECT VERSION();' },
+    { title: '查看当前时间', sql: 'SELECT NOW();' },
+  ],
+};
+
+var sqlHelpActiveTab = null;
+
+function toggleSqlHelp(){
+  var overlay=$('sqlHelpOverlay');
+  var panel=$('sqlHelpPanel');
+  var isOpen = panel.classList.contains('open');
+  if(isOpen){
+    overlay.classList.remove('open');
+    panel.classList.remove('open');
+  } else {
+    if(!sqlHelpActiveTab) initSqlHelp();
+    overlay.classList.add('open');
+    panel.classList.add('open');
+  }
+}
+
+function initSqlHelp(){
+  var tabs=Object.keys(sqlHelpData);
+  var tabsEl=$('sqlHelpTabs');
+  tabsEl.innerHTML='';
+  tabs.forEach(function(tab, idx){
+    var el=document.createElement('div');
+    el.className='sql-help-tab'+(idx===0?' active':'');
+    el.textContent=tab;
+    el.onclick=function(){ switchSqlHelpTab(tab); };
+    tabsEl.appendChild(el);
+  });
+  sqlHelpActiveTab=tabs[0];
+  renderSqlHelpBody();
+}
+
+function switchSqlHelpTab(tab){
+  sqlHelpActiveTab=tab;
+  document.querySelectorAll('.sql-help-tab').forEach(function(el){
+    el.classList.toggle('active', el.textContent===tab);
+  });
+  renderSqlHelpBody();
+}
+
+function renderSqlHelpBody(){
+  var body=$('sqlHelpBody');
+  var snippets=sqlHelpData[sqlHelpActiveTab]||[];
+  body.innerHTML='';
+  snippets.forEach(function(snip, idx){
+    var card=document.createElement('div');
+    card.className='sql-snippet';
+    var title=document.createElement('div');
+    title.className='sql-snippet-title';
+    title.innerHTML='<span>'+escapeHtml(snip.title)+'</span>'+
+      '<button class="sql-snippet-copy" onclick="copySqlSnippet('+idx+')">📋 复制</button>';
+    var code=document.createElement('div');
+    code.className='sql-snippet-code';
+    code.innerHTML=highlightSql(snip.sql);
+    card.appendChild(title);
+    card.appendChild(code);
+    body.appendChild(card);
+  });
+}
+
+function highlightSql(sql){
+  // 简易 SQL 高亮
+  var kws=['SELECT','FROM','WHERE','AND','OR','NOT','GROUP BY','ORDER BY','HAVING','LIMIT','OFFSET','INSERT INTO','VALUES','UPDATE','SET','DELETE FROM','DELETE','CREATE TABLE','CREATE VIEW','CREATE INDEX','CREATE UNIQUE INDEX','CREATE DATABASE','ALTER TABLE','ADD COLUMN','MODIFY COLUMN','RENAME COLUMN','RENAME TO','DROP COLUMN','DROP TABLE','DROP VIEW','DROP INDEX','DROP DATABASE','TRUNCATE','BEGIN TRANSACTION','COMMIT','ROLLBACK','PRIMARY KEY','FOREIGN KEY','REFERENCES','UNIQUE','NOT NULL','NULL','DEFAULT','AUTOINCREMENT','ON DELETE CASCADE','INNER JOIN','LEFT JOIN','RIGHT JOIN','JOIN','ON','UNION','UNION ALL','CASE','WHEN','THEN','ELSE','END','EXISTS','IN','LIKE','IS NULL','IS NOT NULL','ASC','DESC','DISTINCT','AS','COALESCE','COUNT','AVG','MIN','MAX','SUM','UPPER','LOWER','LENGTH','SUBSTRING','ROW_NUMBER','RANK','OVER','SHOW','TABLES','DESC','USE','VERSION','NOW','FETCH','FIRST','NEXT','ROWS','ONLY','REPLACE','INTO','OR IGNORE','IF EXISTS','IF NOT EXISTS'];
+  var s=escapeHtml(sql);
+  // 注释
+  s=s.replace(/(--[^\n]*)/g,'<span class="cmt">$1</span>');
+  // 字符串
+  s=s.replace(/(&#39;[^&]*?&#39;)/g,'<span class="str">$1</span>');
+  // 关键字
+  kws.forEach(function(kw){
+    var escKw=kw.replace(/ /g,'\\s').replace(/'/g,"\\'");
+    s=s.replace(new RegExp('\\b'+escKw+'\\b','gi'),function(m){ return '<span class="kw">'+m.toUpperCase()+'</span>'; });
+  });
+  return s;
+}
+
+function copySqlSnippet(idx){
+  var snippets=sqlHelpData[sqlHelpActiveTab]||[];
+  var snip=snippets[idx];
+  if(!snip) return;
+  // 复制到编辑器
+  setValue(snip.sql);
+  // 同时复制到剪贴板
+  if(navigator.clipboard){
+    navigator.clipboard.writeText(snip.sql).catch(function(){});
+  }
+  // 按钮反馈
+  var btn=event.target;
+  var origText=btn.textContent;
+  btn.textContent='✓ 已复制';
+  btn.classList.add('copied');
+  setTimeout(function(){
+    btn.textContent=origText;
+    btn.classList.remove('copied');
+  },1500);
+  setBadge('已复制到编辑器','');
+}
+
+// 点击页面其他地方时取消编辑
+document.addEventListener('mousedown',function(e){
+  if(editingCell && editingInput && cellActionsDiv){
+    if(!cellActionsDiv.contains(e.target) && e.target!==editingInput){
+      cancelInlineEdit();
+    }
+  }
+});
+
+(function(){
+  var sp=$('splitter'), body=document.querySelector('.body');
+  var dragging=false;
+  sp.addEventListener('mousedown',function(e){dragging=true;document.body.style.cursor='row-resize';e.preventDefault();});
+  document.addEventListener('mousemove',function(e){ if(!dragging) return; var r=body.getBoundingClientRect(); var p=(e.clientY-r.top)/r.height; p=Math.max(.15,Math.min(.85,p)); body.querySelector('.editor-wrap').style.flexBasis=(p*100)+'%'; body.querySelector('.results').style.flexBasis=((1-p)*100)+'%'; if(editor&&editor.layout) editor.layout(); });
+  document.addEventListener('mouseup',function(){dragging=false;document.body.style.cursor='';});
+})();
+
+init();
+</script>
+</body>
+</html>
